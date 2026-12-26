@@ -24,8 +24,6 @@ A fast, lightweight, cross-platform Markdown editor and viewer inspired by Obsid
 
 ## Quick Start
 
-> **Note**: This project is currently in the initial design and scaffolding phase. See [docs/roadmap.md](docs/roadmap.md) for current progress.
-
 ### Prerequisites
 
 - Rust toolchain (`rustup`, stable)
@@ -59,6 +57,7 @@ md-mini-viewer/
 - [SSH & Remote Vault Design](docs/ssh-design.md) — `russh`/`russh-sftp`, authentication, `known_hosts`, caching, and remote search.
 - [UI & UX Specification](docs/ui-ux.md) — Workspace layout, view modes, keyboard shortcuts, and Obsidian-style features.
 - [Development & Packaging](docs/development.md) — OS prerequisites, build/test commands, and cross-platform CI/packaging.
+- [Release Guide](docs/release.md) — Tagging releases, `cargo-packager` usage, and crash log locations.
 - [Roadmap](docs/roadmap.md) — Phased delivery plan from Local MVP to cross-platform release.
 
 ## License

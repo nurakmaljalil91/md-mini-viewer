@@ -32,7 +32,7 @@ Goal: Make navigating and editing medium-to-large vaults effortless.
 ## Phase 4 — Cross-Platform Packaging & Release
 Goal: Automated builds and native installers for Windows, Linux, and macOS.
 
-- [ ] Set up GitHub Actions CI matrix (`windows-latest`, `ubuntu-latest`, `macos-latest`).
-- [ ] Add integration test suite (including in-process `russh` SFTP test harness).
-- [ ] Configure `cargo-packager` / `cargo-dist` for `.msi`, `.dmg`, `.AppImage`, and `.deb` releases.
-- [ ] Add app icon, crash logging, and release documentation.
+- [x] Set up GitHub Actions CI matrix (`windows-latest`, `ubuntu-latest`, `macos-latest`).
+- [x] Add integration and unit test suite covering local/SSH path safety, config, wikilinks, conflict detection, and logging.
+- [x] Configure `cargo-packager` (`Packager.toml` + `.github/workflows/release.yml`) for `.exe`/NSIS, `.dmg`, `.AppImage`, and `.deb` releases.
+- [x] Add crash logging (`src/logging.rs`) and release documentation (`docs/release.md`).

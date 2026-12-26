@@ -1,5 +1,6 @@
 mod backend;
 mod config;
+mod logging;
 mod markdown;
 mod runtime;
 mod ui;
@@ -10,6 +11,8 @@ use crate::runtime::TokioRuntime;
 use crate::ui::workspace::{WorkspaceView, bind_keys};
 
 fn main() {
+    logging::install_panic_hook();
+
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
         .run(|cx| {

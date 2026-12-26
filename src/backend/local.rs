@@ -328,4 +328,20 @@ mod tests {
         assert!(backend.read_file("../outside.md").await.is_err());
         assert!(backend.delete("").await.is_err());
     }
+
+    #[tokio::test]
+    async fn local_backend_stat_mtime_and_watcher() {
+        let dir = tempdir().unwrap();
+        let backend = LocalBackend::new(dir.path().to_path_buf()).unwrap();
+
+        assert_eq!(backend.stat_mtime("missing.md").await.unwrap(), None);
+
+        let (_watcher, mut rx) = backend.watch().unwrap();
+        backend.write_file("note.md", "# Test").await.unwrap();
+        assert!(backend.stat_mtime("note.md").await.unwrap().is_some());
+
+        // Watcher should receive at least one change notification.
+        let notified = tokio::time::timeout(std::time::Duration::from_secs(2), rx.recv()).await;
+        assert!(notified.is_ok());
+    }
 }
