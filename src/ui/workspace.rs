@@ -19,7 +19,7 @@ use crate::backend::ssh::{SshBackend, SshConnectParams, SshError};
 use crate::backend::{ConnectionState, FileEntry, VaultBackend};
 use crate::config::{AppConfig, SshVaultProfile};
 use crate::markdown::index::VaultIndex;
-use crate::markdown::{decode_wikilink_target, preprocess_wikilinks};
+use crate::markdown::{decode_wikilink_target, note_display_title, prepare_preview_markdown};
 use crate::runtime::TokioRuntime;
 use crate::ui::quick_switcher::{QuickSwitcherState, render_quick_switcher};
 use crate::ui::search_modal::{SearchModalState, render_search_modal};
@@ -624,7 +624,7 @@ impl WorkspaceView {
         let content = self.tabs[idx].content.clone();
         let dirty = self.tabs[idx].dirty;
         let conflict = self.tabs[idx].conflict;
-        self.preview_content = SharedString::from(preprocess_wikilinks(&content));
+        self.preview_content = SharedString::from(prepare_preview_markdown(&content));
         self.save_state = if conflict {
             SaveState::Conflict
         } else if dirty {
@@ -686,7 +686,7 @@ impl WorkspaceView {
             let _ = this.update(cx, |view, cx| {
                 if let Some(active) = view.active_tab.and_then(|i| view.tabs.get(i)) {
                     view.preview_content =
-                        SharedString::from(preprocess_wikilinks(&active.content));
+                        SharedString::from(prepare_preview_markdown(&active.content));
                     cx.notify();
                 }
             });
@@ -726,7 +726,7 @@ impl WorkspaceView {
         let content = tab.content.clone();
         let loaded_mtime = tab.loaded_mtime;
         self.save_state = SaveState::Saving;
-        self.preview_content = SharedString::from(preprocess_wikilinks(&content));
+        self.preview_content = SharedString::from(prepare_preview_markdown(&content));
         cx.notify();
 
         let rt = TokioRuntime::global(cx);
@@ -1310,6 +1310,11 @@ impl WorkspaceView {
             .active_tab
             .and_then(|i| self.tabs.get(i))
             .is_some_and(|t| t.conflict);
+        let note_title = self
+            .active_tab
+            .and_then(|i| self.tabs.get(i))
+            .map(|t| note_display_title(&t.path))
+            .unwrap_or_default();
         let warning = theme.warning;
         let weak_self = cx.weak_entity();
 
@@ -1390,6 +1395,20 @@ impl WorkspaceView {
                                 .h_full()
                                 .overflow_y_scroll()
                                 .p_6()
+                                .flex()
+                                .flex_col()
+                                .when(!note_title.is_empty(), |col| {
+                                    col.child(
+                                        div()
+                                            .text_2xl()
+                                            .font_bold()
+                                            .pb_3()
+                                            .mb_4()
+                                            .border_b_1()
+                                            .border_color(border)
+                                            .child(note_title.clone()),
+                                    )
+                                })
                                 .child(
                                     TextView::markdown(
                                         "markdown-preview",

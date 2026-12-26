@@ -6,6 +6,11 @@ description = "Cross-platform Obsidian-inspired Markdown editor and viewer with 
 authors = ["md-mini-viewer contributors"]
 out-dir = "target/release/dist"
 formats = ["nsis", "dmg", "deb", "appimage"]
+icons = [
+    "assets/icons/icon.ico",
+    "assets/icons/icon.icns",
+    "assets/icons/icon.png",
+]
 
 [[binaries]]
 path = "md-mini-viewer"
