@@ -1,0 +1,42 @@
+[package]
+name = "md-mini-viewer"
+version = "0.1.0"
+edition = "2024"
+description = "Cross-platform Obsidian-inspired Markdown editor and viewer with SSH/SFTP support"
+
+[dependencies]
+anyhow = "1"
+async-trait = "0.1"
+directories = "6"
+gpui-kit = "1.1"
+russh = { version = "0.67", default-features = false, features = [
+    "ring",
+    "flate2",
+    "cipher-aes-cbc",
+    "cipher-aes-ctr",
+    "cipher-aes-gcm",
+    "kex-dh",
+    "kex-ecdh",
+    "key-ecdsa",
+    "key-rsa",
+    "key-encryption",
+    "hash-sha1",
+] }
+russh-sftp = "4.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ssh2-config = "0.10"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "fs", "sync", "time", "macros", "io-util"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3.6", features = ["windows-native"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3.6", features = ["apple-native"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3.6", features = ["sync-secret-service", "crypto-rust"] }
+
+[dev-dependencies]
+tempfile = "3"

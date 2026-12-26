@@ -1,0 +1,30 @@
+mod backend;
+mod config;
+mod runtime;
+mod ui;
+
+use gpui_kit::{AppContext, Bounds, TaskExt, WindowBounds, WindowOptions, px, size};
+
+use crate::runtime::TokioRuntime;
+use crate::ui::workspace::{WorkspaceView, bind_keys};
+
+fn main() {
+    gpui_kit::application()
+        .with_assets(gpui_kit::assets::Assets)
+        .run(|cx| {
+            gpui_kit::init(cx);
+            TokioRuntime::init(cx);
+            bind_keys(cx);
+
+            let bounds = Bounds::centered(None, size(px(1200.), px(780.)), cx);
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                ..WindowOptions::default()
+            };
+
+            gpui_kit::open_window(options, cx, |window, cx| {
+                cx.new(|cx| WorkspaceView::new(window, cx))
+            })
+            .detach_and_log_err(cx);
+        });
+}
