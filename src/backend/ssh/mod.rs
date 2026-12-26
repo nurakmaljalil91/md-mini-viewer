@@ -480,6 +480,20 @@ impl VaultBackend for SshBackend {
         .await
     }
 
+    async fn stat_mtime(&self, path: &str) -> Result<Option<i64>, VaultError> {
+        let remote = self.resolve_remote(path)?;
+        self.with_sftp(|sftp| {
+            let remote = remote.clone();
+            async move {
+                match sftp.metadata(&remote).await {
+                    Ok(meta) => Ok(meta.mtime.map(|m| m as i64)),
+                    Err(_) => Ok(None),
+                }
+            }
+        })
+        .await
+    }
+
     async fn write_file(&self, path: &str, content: &str) -> Result<(), VaultError> {
         let remote = self.resolve_remote(path)?;
         let data = content.as_bytes().to_vec();

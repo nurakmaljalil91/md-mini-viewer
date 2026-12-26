@@ -74,6 +74,9 @@ pub trait VaultBackend: Send + Sync {
     /// Read a UTF-8 file at a vault-relative path.
     async fn read_file(&self, path: &str) -> Result<String, VaultError>;
 
+    /// Return the file's last-modified Unix timestamp in seconds (used for conflict detection).
+    async fn stat_mtime(&self, path: &str) -> Result<Option<i64>, VaultError>;
+
     /// Write UTF-8 content to a vault-relative path, creating parent dirs if needed.
     async fn write_file(&self, path: &str, content: &str) -> Result<(), VaultError>;
 

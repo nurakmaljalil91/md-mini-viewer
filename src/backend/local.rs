@@ -2,7 +2,9 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use async_trait::async_trait;
+use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 use tokio::fs;
+use tokio::sync::mpsc;
 
 use super::{FileEntry, SearchMatch, VaultBackend, VaultError, normalize_vault_path};
 
@@ -24,6 +26,31 @@ impl LocalBackend {
     #[allow(dead_code)]
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// Start watching the local vault directory for external filesystem changes.
+    ///
+    /// Keep the returned [`RecommendedWatcher`] alive for as long as watching is desired.
+    pub fn watch(&self) -> Result<(RecommendedWatcher, mpsc::UnboundedReceiver<()>), VaultError> {
+        let (tx, rx) = mpsc::unbounded_channel();
+        let mut watcher = notify::recommended_watcher(move |res: Result<Event, notify::Error>| {
+            if let Ok(event) = res {
+                use notify::EventKind;
+                if matches!(
+                    event.kind,
+                    EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(_)
+                ) {
+                    let _ = tx.send(());
+                }
+            }
+        })
+        .map_err(|e| VaultError::Io(std::io::Error::other(e.to_string())))?;
+
+        watcher
+            .watch(&self.root, RecursiveMode::Recursive)
+            .map_err(|e| VaultError::Io(std::io::Error::other(e.to_string())))?;
+
+        Ok((watcher, rx))
     }
 
     fn resolve(&self, vault_path: &str) -> Result<PathBuf, VaultError> {
@@ -150,6 +177,19 @@ impl VaultBackend for LocalBackend {
                 VaultError::Io(e)
             }
         })
+    }
+
+    async fn stat_mtime(&self, path: &str) -> Result<Option<i64>, VaultError> {
+        let full = self.resolve(path)?;
+        match fs::metadata(&full).await {
+            Ok(meta) => Ok(meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_secs() as i64)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(VaultError::Io(e)),
+        }
     }
 
     async fn write_file(&self, path: &str, content: &str) -> Result<(), VaultError> {

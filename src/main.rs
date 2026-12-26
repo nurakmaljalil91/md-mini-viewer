@@ -1,5 +1,6 @@
 mod backend;
 mod config;
+mod markdown;
 mod runtime;
 mod ui;
 

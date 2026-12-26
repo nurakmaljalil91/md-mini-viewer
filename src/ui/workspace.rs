@@ -18,7 +18,11 @@ use crate::backend::local::LocalBackend;
 use crate::backend::ssh::{SshBackend, SshConnectParams, SshError};
 use crate::backend::{ConnectionState, FileEntry, VaultBackend};
 use crate::config::{AppConfig, SshVaultProfile};
+use crate::markdown::index::VaultIndex;
+use crate::markdown::{decode_wikilink_target, preprocess_wikilinks};
 use crate::runtime::TokioRuntime;
+use crate::ui::quick_switcher::{QuickSwitcherState, render_quick_switcher};
+use crate::ui::search_modal::{SearchModalState, render_search_modal};
 use crate::ui::ssh_dialog::{PendingHostKey, SshDialogState, render_ssh_dialog};
 
 actions!(
@@ -30,6 +34,8 @@ actions!(
         NewNote,
         CloseTab,
         ToggleTheme,
+        OpenQuickSwitcher,
+        OpenGlobalSearch,
     ]
 );
 
@@ -41,6 +47,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-e", CycleViewMode, None),
         KeyBinding::new("cmd-n", NewNote, None),
         KeyBinding::new("cmd-w", CloseTab, None),
+        KeyBinding::new("cmd-o", OpenQuickSwitcher, None),
+        KeyBinding::new("cmd-shift-f", OpenGlobalSearch, None),
     ]);
 
     #[cfg(not(target_os = "macos"))]
@@ -50,6 +58,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-e", CycleViewMode, None),
         KeyBinding::new("ctrl-n", NewNote, None),
         KeyBinding::new("ctrl-w", CloseTab, None),
+        KeyBinding::new("ctrl-o", OpenQuickSwitcher, None),
+        KeyBinding::new("ctrl-shift-f", OpenGlobalSearch, None),
     ]);
 }
 
@@ -76,6 +86,7 @@ enum SaveState {
     Saved,
     Unsaved,
     Saving,
+    Conflict,
     Error(String),
 }
 
@@ -85,6 +96,8 @@ struct OpenTab {
     title: String,
     content: String,
     dirty: bool,
+    loaded_mtime: Option<i64>,
+    conflict: bool,
 }
 
 struct TreeRow {
@@ -97,6 +110,7 @@ pub struct WorkspaceView {
     focus_handle: FocusHandle,
     config: AppConfig,
     backend: Option<Arc<dyn VaultBackend>>,
+    vault_index: VaultIndex,
     dir_cache: BTreeMap<String, Vec<FileEntry>>,
     expanded_dirs: HashSet<String>,
     tabs: Vec<OpenTab>,
@@ -104,6 +118,8 @@ pub struct WorkspaceView {
     editor_state: Entity<EditorState>,
     new_note_input: Entity<InputState>,
     ssh_dialog: SshDialogState,
+    quick_switcher: QuickSwitcherState,
+    search_modal: SearchModalState,
     creating_note: bool,
     preview_content: SharedString,
     view_mode: ViewMode,
@@ -113,6 +129,8 @@ pub struct WorkspaceView {
     status_message: Option<String>,
     preview_debounce: Option<Task<()>>,
     autosave_debounce: Option<Task<()>>,
+    _local_watcher: Option<notify::RecommendedWatcher>,
+    _watcher_task: Option<Task<()>>,
     suppress_editor_change: bool,
     _subscriptions: Vec<Subscription>,
 }
@@ -134,6 +152,8 @@ impl WorkspaceView {
         let editor_state = cx.new(|cx| EditorState::new(window, cx).language("markdown"));
         let new_note_input = cx.new(|cx| InputState::new(window, cx));
         let ssh_dialog = SshDialogState::new(window, cx);
+        let quick_switcher = QuickSwitcherState::new(window, cx);
+        let search_modal = SearchModalState::new(window, cx);
 
         let editor_sub = cx.subscribe_in(
             &editor_state,
@@ -156,10 +176,41 @@ impl WorkspaceView {
             },
         );
 
+        let qs_sub = cx.subscribe_in(
+            &quick_switcher.query_input,
+            window,
+            |this, state, event: &InputEvent, window, cx| match event {
+                InputEvent::Change => {
+                    let q = state.read(cx).value().to_string();
+                    this.quick_switcher.update_query(&q, &this.vault_index);
+                    cx.notify();
+                }
+                InputEvent::PressEnter { .. } => {
+                    if let Some(first) = this.quick_switcher.results.first().cloned() {
+                        this.quick_switcher.close();
+                        this.open_file(first, window, cx);
+                        cx.notify();
+                    }
+                }
+                _ => {}
+            },
+        );
+
+        let search_sub = cx.subscribe_in(
+            &search_modal.query_input,
+            window,
+            |this, _, event: &InputEvent, _window, cx| {
+                if let InputEvent::PressEnter { .. } = event {
+                    this.run_global_search(cx);
+                }
+            },
+        );
+
         let mut view = Self {
             focus_handle: cx.focus_handle(),
             config: config.clone(),
             backend: None,
+            vault_index: VaultIndex::default(),
             dir_cache: BTreeMap::new(),
             expanded_dirs: HashSet::new(),
             tabs: Vec::new(),
@@ -167,6 +218,8 @@ impl WorkspaceView {
             editor_state,
             new_note_input,
             ssh_dialog,
+            quick_switcher,
+            search_modal,
             creating_note: false,
             preview_content: SharedString::default(),
             view_mode: ViewMode::Split,
@@ -176,8 +229,10 @@ impl WorkspaceView {
             status_message: None,
             preview_debounce: None,
             autosave_debounce: None,
+            _local_watcher: None,
+            _watcher_task: None,
             suppress_editor_change: false,
-            _subscriptions: vec![editor_sub, new_note_sub],
+            _subscriptions: vec![editor_sub, new_note_sub, qs_sub, search_sub],
         };
 
         if let Some(last) = config.last_vault.filter(|p| p.exists()) {
@@ -211,7 +266,23 @@ impl WorkspaceView {
         match LocalBackend::new(path.clone()) {
             Ok(local) => {
                 self.config.record_vault(path);
+                let watcher_pair = local.watch().ok();
                 self.switch_backend(Arc::new(local), window, cx);
+                if let Some((watcher, mut rx)) = watcher_pair {
+                    self._local_watcher = Some(watcher);
+                    self._watcher_task = Some(cx.spawn(async move |this, cx| {
+                        while rx.recv().await.is_some() {
+                            // Drain bursty filesystem events before refreshing once.
+                            cx.background_executor()
+                                .timer(Duration::from_millis(350))
+                                .await;
+                            while rx.try_recv().is_ok() {}
+                            let _ = this.update(cx, |view, cx| {
+                                view.refresh_vault(cx);
+                            });
+                        }
+                    }));
+                }
             }
             Err(err) => {
                 self.status_message = Some(format!("Failed to open vault: {err}"));
@@ -226,7 +297,10 @@ impl WorkspaceView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self._local_watcher = None;
+        self._watcher_task = None;
         self.backend = Some(backend);
+        self.vault_index.clear();
         self.dir_cache.clear();
         self.expanded_dirs.clear();
         self.tabs.clear();
@@ -236,7 +310,31 @@ impl WorkspaceView {
         self.status_message = None;
         self.set_editor_text("", window, cx);
         self.load_directory(String::new(), cx);
+        self.rebuild_index(cx);
         cx.notify();
+    }
+
+    fn rebuild_index(&mut self, cx: &mut Context<Self>) {
+        let Some(backend) = self.backend.clone() else {
+            return;
+        };
+        let rt = TokioRuntime::global(cx);
+        cx.spawn(async move |this, cx| {
+            let res = rt
+                .spawn(async move { backend.list_all_markdown().await })
+                .await;
+            if let Ok(Ok(paths)) = res {
+                let _ = this.update(cx, |view, cx| {
+                    view.vault_index.set_paths(paths);
+                    if view.quick_switcher.open {
+                        let q = view.quick_switcher.query_input.read(cx).value().to_string();
+                        view.quick_switcher.update_query(&q, &view.vault_index);
+                    }
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
     }
 
     fn connect_ssh_from_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -360,6 +458,7 @@ impl WorkspaceView {
         for dir in dirs {
             self.load_directory(dir, cx);
         }
+        self.rebuild_index(cx);
     }
 
     fn toggle_dir(&mut self, dir_path: String, cx: &mut Context<Self>) {
@@ -388,18 +487,24 @@ impl WorkspaceView {
 
         cx.spawn_in(window, async move |this, cx| {
             let res = rt
-                .spawn(async move { backend.read_file(&path_clone).await })
+                .spawn(async move {
+                    let content = backend.read_file(&path_clone).await?;
+                    let mtime = backend.stat_mtime(&path_clone).await.ok().flatten();
+                    Ok::<(String, Option<i64>), crate::backend::VaultError>((content, mtime))
+                })
                 .await;
 
             let _ = this.update_in(cx, |view, window, cx| {
                 match res {
-                    Ok(Ok(content)) => {
+                    Ok(Ok((content, loaded_mtime))) => {
                         let title = path.rsplit('/').next().unwrap_or(&path).to_string();
                         view.tabs.push(OpenTab {
                             path,
                             title,
                             content,
                             dirty: false,
+                            loaded_mtime,
+                            conflict: false,
                         });
                         let idx = view.tabs.len() - 1;
                         view.activate_tab(idx, window, cx);
@@ -417,6 +522,100 @@ impl WorkspaceView {
         .detach();
     }
 
+    fn reload_active_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(backend) = self.backend.clone() else {
+            return;
+        };
+        let Some(idx) = self.active_tab else {
+            return;
+        };
+        let Some(path) = self.tabs.get(idx).map(|t| t.path.clone()) else {
+            return;
+        };
+        let rt = TokioRuntime::global(cx);
+        let path_clone = path.clone();
+
+        cx.spawn_in(window, async move |this, cx| {
+            let res = rt
+                .spawn(async move {
+                    let content = backend.read_file(&path_clone).await?;
+                    let mtime = backend.stat_mtime(&path_clone).await.ok().flatten();
+                    Ok::<(String, Option<i64>), crate::backend::VaultError>((content, mtime))
+                })
+                .await;
+
+            let _ = this.update_in(cx, |view, window, cx| {
+                if let Ok(Ok((content, mtime))) = res
+                    && let Some(pos) = view.tabs.iter().position(|t| t.path == path)
+                {
+                    view.tabs[pos].content = content;
+                    view.tabs[pos].dirty = false;
+                    view.tabs[pos].loaded_mtime = mtime;
+                    view.tabs[pos].conflict = false;
+                    if view.active_tab == Some(pos) {
+                        view.activate_tab(pos, window, cx);
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn open_wikilink(&mut self, target: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(resolved) = self.vault_index.resolve_wikilink(target) {
+            self.open_file(resolved, window, cx);
+            return;
+        }
+        let clean = target
+            .split('#')
+            .next()
+            .unwrap_or(target)
+            .trim()
+            .to_string();
+        if !clean.is_empty() {
+            self.confirm_create_note(clean, window, cx);
+        }
+    }
+
+    fn run_global_search(&mut self, cx: &mut Context<Self>) {
+        let Some(backend) = self.backend.clone() else {
+            self.search_modal.error = Some("Open a vault first.".to_string());
+            cx.notify();
+            return;
+        };
+        let query = self.search_modal.query_input.read(cx).value().to_string();
+        if query.trim().is_empty() {
+            self.search_modal.results.clear();
+            cx.notify();
+            return;
+        }
+        self.search_modal.searching = true;
+        self.search_modal.error = None;
+        cx.notify();
+
+        let rt = TokioRuntime::global(cx);
+        cx.spawn(async move |this, cx| {
+            let res = rt.spawn(async move { backend.search(&query).await }).await;
+            let _ = this.update(cx, |view, cx| {
+                view.search_modal.searching = false;
+                match res {
+                    Ok(Ok(matches)) => {
+                        view.search_modal.results = matches;
+                    }
+                    Ok(Err(err)) => {
+                        view.search_modal.error = Some(err.to_string());
+                    }
+                    Err(err) => {
+                        view.search_modal.error = Some(err.to_string());
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     fn activate_tab(&mut self, idx: usize, window: &mut Window, cx: &mut Context<Self>) {
         if idx >= self.tabs.len() {
             return;
@@ -424,8 +623,11 @@ impl WorkspaceView {
         self.active_tab = Some(idx);
         let content = self.tabs[idx].content.clone();
         let dirty = self.tabs[idx].dirty;
-        self.preview_content = SharedString::from(content.clone());
-        self.save_state = if dirty {
+        let conflict = self.tabs[idx].conflict;
+        self.preview_content = SharedString::from(preprocess_wikilinks(&content));
+        self.save_state = if conflict {
+            SaveState::Conflict
+        } else if dirty {
             SaveState::Unsaved
         } else {
             SaveState::Saved
@@ -483,7 +685,8 @@ impl WorkspaceView {
                 .await;
             let _ = this.update(cx, |view, cx| {
                 if let Some(active) = view.active_tab.and_then(|i| view.tabs.get(i)) {
-                    view.preview_content = SharedString::from(active.content.clone());
+                    view.preview_content =
+                        SharedString::from(preprocess_wikilinks(&active.content));
                     cx.notify();
                 }
             });
@@ -495,14 +698,14 @@ impl WorkspaceView {
                 .timer(Duration::from_millis(800))
                 .await;
             let _ = this.update(cx, |view, cx| {
-                view.save_active_note(cx);
+                view.save_active_note(false, cx);
             });
         }));
 
         cx.notify();
     }
 
-    fn save_active_note(&mut self, cx: &mut Context<Self>) {
+    fn save_active_note(&mut self, force: bool, cx: &mut Context<Self>) {
         let Some(backend) = self.backend.clone() else {
             return;
         };
@@ -512,14 +715,18 @@ impl WorkspaceView {
         let Some(tab) = self.tabs.get(idx) else {
             return;
         };
-        if !tab.dirty {
+        if !tab.dirty && !force {
+            return;
+        }
+        if tab.conflict && !force {
             return;
         }
 
         let path = tab.path.clone();
         let content = tab.content.clone();
+        let loaded_mtime = tab.loaded_mtime;
         self.save_state = SaveState::Saving;
-        self.preview_content = SharedString::from(content.clone());
+        self.preview_content = SharedString::from(preprocess_wikilinks(&content));
         cx.notify();
 
         let rt = TokioRuntime::global(cx);
@@ -527,21 +734,44 @@ impl WorkspaceView {
         let content_for_write = content.clone();
 
         cx.spawn(async move |this, cx| {
+            enum WriteOutcome {
+                Saved(Option<i64>),
+                Conflict,
+                Err(String),
+            }
+
             let res = rt
                 .spawn(async move {
-                    backend
+                    if !force
+                        && let Some(expected) = loaded_mtime
+                        && let Ok(Some(current)) = backend.stat_mtime(&path_for_write).await
+                        && current > expected
+                    {
+                        return WriteOutcome::Conflict;
+                    }
+                    match backend
                         .write_file(&path_for_write, &content_for_write)
                         .await
+                    {
+                        Ok(()) => {
+                            let new_mtime =
+                                backend.stat_mtime(&path_for_write).await.ok().flatten();
+                            WriteOutcome::Saved(new_mtime)
+                        }
+                        Err(err) => WriteOutcome::Err(err.to_string()),
+                    }
                 })
                 .await;
 
             let _ = this.update(cx, |view, cx| {
                 match res {
-                    Ok(Ok(())) => {
-                        if let Some(t) = view.tabs.iter_mut().find(|t| t.path == path)
-                            && t.content == content
-                        {
-                            t.dirty = false;
+                    Ok(WriteOutcome::Saved(new_mtime)) => {
+                        if let Some(t) = view.tabs.iter_mut().find(|t| t.path == path) {
+                            t.loaded_mtime = new_mtime;
+                            t.conflict = false;
+                            if t.content == content {
+                                t.dirty = false;
+                            }
                         }
                         let still_dirty = view
                             .active_tab
@@ -553,8 +783,14 @@ impl WorkspaceView {
                             SaveState::Saved
                         };
                     }
-                    Ok(Err(err)) => {
-                        view.save_state = SaveState::Error(err.to_string());
+                    Ok(WriteOutcome::Conflict) => {
+                        if let Some(t) = view.tabs.iter_mut().find(|t| t.path == path) {
+                            t.conflict = true;
+                        }
+                        view.save_state = SaveState::Conflict;
+                    }
+                    Ok(WriteOutcome::Err(err)) => {
+                        view.save_state = SaveState::Error(err);
                     }
                     Err(err) => {
                         view.save_state = SaveState::Error(err.to_string());
@@ -718,6 +954,27 @@ impl WorkspaceView {
                             .label("Connect SSH")
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.ssh_dialog.open_dialog();
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        Button::new("open-quick-switcher")
+                            .ghost()
+                            .xsmall()
+                            .label("Quick Open")
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.quick_switcher
+                                    .open_with_index(&this.vault_index, window, cx);
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        Button::new("open-global-search")
+                            .ghost()
+                            .xsmall()
+                            .label("Search")
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.search_modal.open_dialog(window, cx);
                                 cx.notify();
                             })),
                     )
@@ -1049,41 +1306,108 @@ impl WorkspaceView {
 
         let show_editor = matches!(self.view_mode, ViewMode::Edit | ViewMode::Split);
         let show_preview = matches!(self.view_mode, ViewMode::Preview | ViewMode::Split);
+        let has_conflict = self
+            .active_tab
+            .and_then(|i| self.tabs.get(i))
+            .is_some_and(|t| t.conflict);
+        let warning = theme.warning;
+        let weak_self = cx.weak_entity();
 
         div()
             .flex_1()
             .h_full()
             .flex()
+            .flex_col()
             .overflow_hidden()
-            .when(show_editor, |this| {
-                this.child(
+            .when(has_conflict, |pane| {
+                pane.child(
                     div()
-                        .flex_1()
-                        .h_full()
-                        .overflow_hidden()
-                        .when(show_preview, |d| d.border_r_1().border_color(border))
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .px_4()
+                        .py_2()
+                        .border_b_1()
+                        .border_color(warning)
                         .child(
-                            Editor::new(&self.editor_state)
-                                .h_full()
-                                .bordered(false)
-                                .appearance(false),
+                            div()
+                                .text_xs()
+                                .text_color(warning)
+                                .child("This note was modified externally since you opened it. Auto-save is paused."),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    Button::new("conflict-reload")
+                                        .outline()
+                                        .xsmall()
+                                        .label("Reload")
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.reload_active_tab(window, cx);
+                                        })),
+                                )
+                                .child(
+                                    Button::new("conflict-overwrite")
+                                        .primary()
+                                        .xsmall()
+                                        .label("Overwrite Anyway")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.save_active_note(true, cx);
+                                        })),
+                                ),
                         ),
                 )
             })
-            .when(show_preview, |this| {
-                this.child(
-                    div()
-                        .id("markdown-preview-scroll")
-                        .flex_1()
-                        .h_full()
-                        .overflow_y_scroll()
-                        .p_6()
-                        .child(TextView::markdown(
-                            "markdown-preview",
-                            self.preview_content.clone(),
-                        )),
-                )
-            })
+            .child(
+                div()
+                    .flex_1()
+                    .w_full()
+                    .flex()
+                    .overflow_hidden()
+                    .when(show_editor, |this| {
+                        this.child(
+                            div()
+                                .flex_1()
+                                .h_full()
+                                .overflow_hidden()
+                                .when(show_preview, |d| d.border_r_1().border_color(border))
+                                .child(
+                                    Editor::new(&self.editor_state)
+                                        .h_full()
+                                        .bordered(false)
+                                        .appearance(false),
+                                ),
+                        )
+                    })
+                    .when(show_preview, |this| {
+                        this.child(
+                            div()
+                                .id("markdown-preview-scroll")
+                                .flex_1()
+                                .h_full()
+                                .overflow_y_scroll()
+                                .p_6()
+                                .child(
+                                    TextView::markdown(
+                                        "markdown-preview",
+                                        self.preview_content.clone(),
+                                    )
+                                    .on_link_click(move |url, _, window, cx| {
+                                        if let Some(target) = decode_wikilink_target(url.as_ref()) {
+                                            let _ = weak_self.update(cx, |view, cx| {
+                                                view.open_wikilink(&target, window, cx);
+                                            });
+                                        } else {
+                                            cx.open_url(url.as_ref());
+                                        }
+                                    }),
+                                ),
+                        )
+                    }),
+            )
             .into_any_element()
     }
 
@@ -1104,6 +1428,7 @@ impl WorkspaceView {
             SaveState::Saved => "Saved".to_string(),
             SaveState::Unsaved => "Unsaved".to_string(),
             SaveState::Saving => "Saving...".to_string(),
+            SaveState::Conflict => "Conflict!".to_string(),
             SaveState::Error(e) => format!("Save Error: {e}"),
         };
 
@@ -1163,7 +1488,7 @@ impl WorkspaceView {
                     .when(self.active_tab.is_some(), |d| {
                         d.child(format!("{} words", self.active_word_count()))
                     })
-                    .child("Ctrl+S Save · Ctrl+B Sidebar · Ctrl+E Mode"),
+                    .child("Ctrl+O Switcher · Ctrl+Shift+F Search · Ctrl+S Save"),
             )
     }
 }
@@ -1182,7 +1507,7 @@ impl Render for WorkspaceView {
             .key_context("Workspace")
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(|this, _: &SaveNote, _, cx| {
-                this.save_active_note(cx);
+                this.save_active_note(false, cx);
             }))
             .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| {
                 this.sidebar_open = !this.sidebar_open;
@@ -1202,6 +1527,15 @@ impl Render for WorkspaceView {
             }))
             .on_action(cx.listener(|this, _: &ToggleTheme, window, cx| {
                 this.toggle_theme(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &OpenQuickSwitcher, window, cx| {
+                this.quick_switcher
+                    .open_with_index(&this.vault_index, window, cx);
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &OpenGlobalSearch, window, cx| {
+                this.search_modal.open_dialog(window, cx);
+                cx.notify();
             }))
             .relative()
             .flex()
@@ -1247,6 +1581,39 @@ impl Render for WorkspaceView {
                     |this, suggestion, window, cx| {
                         this.ssh_dialog
                             .fill_from_suggestion(&suggestion, window, cx);
+                        cx.notify();
+                    },
+                    cx,
+                ))
+            })
+            .when(self.quick_switcher.open, |root| {
+                root.child(render_quick_switcher(
+                    &self.quick_switcher,
+                    |this, _, cx| {
+                        this.quick_switcher.close();
+                        cx.notify();
+                    },
+                    |this, path, window, cx| {
+                        this.quick_switcher.close();
+                        this.open_file(path, window, cx);
+                        cx.notify();
+                    },
+                    cx,
+                ))
+            })
+            .when(self.search_modal.open, |root| {
+                root.child(render_search_modal(
+                    &self.search_modal,
+                    |this, _, cx| {
+                        this.search_modal.close();
+                        cx.notify();
+                    },
+                    |this, _, cx| {
+                        this.run_global_search(cx);
+                    },
+                    |this, path, window, cx| {
+                        this.search_modal.close();
+                        this.open_file(path, window, cx);
                         cx.notify();
                     },
                     cx,

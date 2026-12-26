@@ -23,11 +23,11 @@ Goal: Open and edit remote Markdown vaults over SSH as seamlessly as local folde
 ## Phase 3 — Obsidian-Style Productivity
 Goal: Make navigating and editing medium-to-large vaults effortless.
 
-- [ ] In-memory vault index for `[[wikilink]]` resolution and clickable navigation.
-- [ ] Quick Switcher (`Ctrl/Cmd+O`) with fuzzy matching (`nucleo-matcher`).
-- [ ] Vault-wide full-text search (`Ctrl/Cmd+Shift+F`), using SSH `exec` (`rg`/`grep`) on remote vaults.
-- [ ] External change / conflict detection on save.
-- [ ] Live file-tree watching for local vaults (`notify`) and manual/periodic refresh for SSH vaults.
+- [x] In-memory vault index for `[[wikilink]]` resolution and clickable navigation.
+- [x] Quick Switcher (`Ctrl/Cmd+O`) with fuzzy matching (`nucleo-matcher`).
+- [x] Vault-wide full-text search (`Ctrl/Cmd+Shift+F`), using SSH `exec` (`rg`/`grep`) on remote vaults.
+- [x] External change / conflict detection on save.
+- [x] Live file-tree watching for local vaults (`notify`) and manual/periodic refresh for SSH vaults.
 
 ## Phase 4 — Cross-Platform Packaging & Release
 Goal: Automated builds and native installers for Windows, Linux, and macOS.
