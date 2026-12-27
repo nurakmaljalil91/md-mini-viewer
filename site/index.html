@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>md-mini-viewer — Fast Native Markdown Editor with SSH/SFTP Vaults</title>
+  <meta
+    name="description"
+    content="Cross-platform, Obsidian-inspired Markdown editor and viewer built in Rust with GPUI and built-in SSH/SFTP remote vault support."
+  />
+  <link rel="icon" type="image/png" href="./icon.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a class="brand" href="#">
+        <img src="./icon.png" alt="md-mini-viewer icon" class="brand-icon" />
+        <span>md-mini-viewer</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#downloads">Downloads</a>
+        <a href="#features">Features</a>
+        <a href="#install-notes">Install Notes</a>
+        <a
+          href="https://github.com/nurakmaljalil91/md-mini-viewer"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn btn-ghost"
+        >GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container hero-inner">
+        <div class="badge" id="version-badge">Loading latest release…</div>
+        <h1>Obsidian-inspired Markdown.<br /><span class="accent">Native speed + SSH vaults.</span></h1>
+        <p class="subtitle">
+          A lightweight, GPU-accelerated Markdown editor and viewer written in Rust with GPUI.
+          Open local folders or connect directly to remote servers over SSH/SFTP — with built-in auto-updates.
+        </p>
+
+        <div class="cta-row">
+          <a id="primary-download-btn" class="btn btn-primary btn-lg" href="https://github.com/nurakmaljalil91/md-mini-viewer/releases/latest">
+            <span id="primary-download-label">Download Latest Release</span>
+            <span id="primary-download-meta" class="btn-meta"></span>
+          </a>
+          <a
+            id="release-notes-btn"
+            class="btn btn-secondary btn-lg"
+            href="https://github.com/nurakmaljalil91/md-mini-viewer/releases"
+            target="_blank"
+            rel="noopener noreferrer"
+          >View All Releases</a>
+        </div>
+
+        <p class="hero-note" id="hero-status">
+          Available for Windows, macOS, and Linux. Free &amp; open source.
+        </p>
+      </div>
+    </section>
+
+    <section id="downloads" class="section">
+      <div class="container">
+        <h2>Download for Your Platform</h2>
+        <p class="section-lead">
+          All installers are built automatically via GitHub Actions and verified with SHA-256 checksums.
+        </p>
+
+        <div class="download-grid">
+          <article class="card download-card" data-os="windows">
+            <div class="card-header">
+              <h3>Windows</h3>
+              <span class="pill">x64</span>
+            </div>
+            <p>Native NSIS installer with DirectX GPU rendering and Windows Credential Manager integration.</p>
+            <div class="card-actions" id="downloads-windows">
+              <a class="btn btn-secondary" href="https://github.com/nurakmaljalil91/md-mini-viewer/releases/latest">Installer (.exe)</a>
+            </div>
+          </article>
+
+          <article class="card download-card" data-os="macos">
+            <div class="card-header">
+              <h3>macOS</h3>
+              <span class="pill">Apple Silicon / Intel</span>
+            </div>
+            <p>Native .dmg bundle with Metal GPU rendering and macOS Keychain integration.</p>
+            <div class="card-actions" id="downloads-macos">
+              <a class="btn btn-secondary" href="https://github.com/nurakmaljalil91/md-mini-viewer/releases/latest">Disk Image (.dmg)</a>
+            </div>
+          </article>
+
+          <article class="card download-card" data-os="linux">
+            <div class="card-header">
+              <h3>Linux</h3>
+              <span class="pill">AppImage / .deb</span>
+            </div>
+            <p>Portable AppImage and Debian/Ubuntu package with Vulkan + Wayland/X11 support.</p>
+            <div class="card-actions" id="downloads-linux">
+              <a class="btn btn-secondary" href="https://github.com/nurakmaljalil91/md-mini-viewer/releases/latest">AppImage / .deb</a>
+            </div>
+          </article>
+        </div>
+
+        <div class="checksum-bar">
+          <span>Every release includes a <code>SHA256SUMS.txt</code> file, automatically verified by the in-app updater.</span>
+          <a id="checksums-link" href="https://github.com/nurakmaljalil91/md-mini-viewer/releases/latest" target="_blank" rel="noopener noreferrer">View Checksums →</a>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="section section-alt">
+      <div class="container">
+        <h2>Built for Speed &amp; Remote Workflows</h2>
+        <div class="feature-grid">
+          <article class="card">
+            <h3>Native GPU Rendering</h3>
+            <p>Powered by GPUI in pure Rust — instant startup, crisp typography, and smooth scrolling on DirectX, Metal, and Vulkan.</p>
+          </article>
+          <article class="card">
+            <h3>Built-In SSH / SFTP Vaults</h3>
+            <p>Edit Markdown notes directly on remote Linux servers or homelabs using <code>~/.ssh/config</code>, SSH keys, and OS keychain storage.</p>
+          </article>
+          <article class="card">
+            <h3>Obsidian-Inspired Editing</h3>
+            <p>Edit, Split, and Preview modes, clickable <code>[[wikilinks]]</code>, fuzzy quick switcher (<code>Ctrl/Cmd+O</code>), and fast global search.</p>
+          </article>
+          <article class="card">
+            <h3>Automatic Updates</h3>
+            <p>Checks GitHub Releases in the background, verifies SHA-256 checksums, and lets you upgrade with one click from the banner or status bar.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="install-notes" class="section">
+      <div class="container">
+        <h2>First-Time Install Notes</h2>
+        <div class="notes-grid">
+          <article class="card">
+            <h3>Windows SmartScreen</h3>
+            <p>
+              Because the Windows installer is not yet signed with a paid EV certificate, Windows SmartScreen may show
+              <em>"Windows protected your PC"</em>. Click <strong>More info</strong> → <strong>Run anyway</strong> to install.
+            </p>
+          </article>
+          <article class="card">
+            <h3>macOS Gatekeeper</h3>
+            <p>
+              Drag <code>md-mini-viewer.app</code> into Applications. On first launch, right-click the app and choose
+              <strong>Open</strong> (or allow it in <em>System Settings → Privacy &amp; Security</em>).
+            </p>
+          </article>
+          <article class="card">
+            <h3>Linux</h3>
+            <p>
+              For <code>.AppImage</code>, make it executable with <code>chmod +x md-mini-viewer*.AppImage</code> and run it.
+              For Debian/Ubuntu, install with <code>sudo apt install ./md-mini-viewer*.deb</code>.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>md-mini-viewer · Built with Rust &amp; GPUI</span>
+      <div class="footer-links">
+        <a href="https://github.com/nurakmaljalil91/md-mini-viewer" target="_blank" rel="noopener noreferrer">Repository</a>
+        <a href="https://github.com/nurakmaljalil91/md-mini-viewer/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://github.com/nurakmaljalil91/md-mini-viewer/issues" target="_blank" rel="noopener noreferrer">Report an Issue</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const OWNER = "nurakmaljalil91";
+    const REPO = "md-mini-viewer";
+    const API_URL = `https://api.github.com/repos/${OWNER}/${REPO}/releases/latest`;
+    const RELEASES_URL = `https://github.com/${OWNER}/${REPO}/releases`;
+
+    function detectOS() {
+      const ua = navigator.userAgent.toLowerCase();
+      const platform = (navigator.userAgentData?.platform || navigator.platform || "").toLowerCase();
+      if (platform.includes("win") || ua.includes("windows")) return "windows";
+      if (platform.includes("mac") || ua.includes("mac os")) return "macos";
+      if (platform.includes("linux") || ua.includes("linux")) return "linux";
+      return "unknown";
+    }
+
+    function formatSize(bytes) {
+      if (!bytes) return "";
+      const mb = bytes / (1024 * 1024);
+      return `${mb.toFixed(1)} MB`;
+    }
+
+    function pickAssets(assets) {
+      const lower = (a) => a.name.toLowerCase();
+      return {
+        windows: assets.filter((a) => lower(a).endsWith(".exe") || lower(a).endsWith(".msi")),
+        macos: assets.filter((a) => lower(a).endsWith(".dmg")),
+        linux: assets.filter((a) => lower(a).endsWith(".appimage") || lower(a).endsWith(".deb")),
+        checksums: assets.find((a) => lower(a) === "sha256sums.txt"),
+      };
+    }
+
+    function renderPlatformButtons(containerId, assets) {
+      const el = document.getElementById(containerId);
+      if (!el || !assets.length) return;
+      el.innerHTML = "";
+      for (const asset of assets) {
+        const a = document.createElement("a");
+        a.className = "btn btn-secondary";
+        a.href = asset.browser_download_url;
+        const ext = asset.name.split(".").pop();
+        a.textContent = `${asset.name} (${formatSize(asset.size)})`;
+        a.title = `Download .${ext} installer`;
+        el.appendChild(a);
+      }
+    }
+
+    async function loadLatestRelease() {
+      const os = detectOS();
+      const badge = document.getElementById("version-badge");
+      const primaryBtn = document.getElementById("primary-download-btn");
+      const primaryLabel = document.getElementById("primary-download-label");
+      const primaryMeta = document.getElementById("primary-download-meta");
+      const notesBtn = document.getElementById("release-notes-btn");
+      const checksumsLink = document.getElementById("checksums-link");
+      const heroStatus = document.getElementById("hero-status");
+
+      document.querySelectorAll(".download-card").forEach((card) => {
+        if (card.dataset.os === os) card.classList.add("highlighted");
+      });
+
+      try {
+        const resp = await fetch(API_URL, {
+          headers: { Accept: "application/vnd.github+json" },
+        });
+        if (!resp.ok) {
+          throw new Error(`HTTP ${resp.status}`);
+        }
+        const release = await resp.json();
+        const tag = release.tag_name || "Latest";
+        const published = release.published_at
+          ? new Date(release.published_at).toLocaleDateString(undefined, {
+              year: "numeric",
+              month: "short",
+              day: "numeric",
+            })
+          : "";
+
+        badge.textContent = published ? `Latest Release · ${tag} · ${published}` : `Latest Release · ${tag}`;
+        notesBtn.href = release.html_url || RELEASES_URL;
+
+        const grouped = pickAssets(release.assets || []);
+        renderPlatformButtons("downloads-windows", grouped.windows);
+        renderPlatformButtons("downloads-macos", grouped.macos);
+        renderPlatformButtons("downloads-linux", grouped.linux);
+
+        if (grouped.checksums) {
+          checksumsLink.href = grouped.checksums.browser_download_url;
+        }
+
+        const primaryAsset =
+          (os === "windows" && grouped.windows[0]) ||
+          (os === "macos" && grouped.macos[0]) ||
+          (os === "linux" && grouped.linux[0]);
+
+        const osName = { windows: "Windows", macos: "macOS", linux: "Linux" }[os];
+        if (primaryAsset && osName) {
+          primaryBtn.href = primaryAsset.browser_download_url;
+          primaryLabel.textContent = `Download for ${osName}`;
+          primaryMeta.textContent = `${tag} · ${formatSize(primaryAsset.size)}`;
+          heroStatus.textContent = `Detected ${osName} · ${primaryAsset.name}`;
+        } else {
+          primaryBtn.href = release.html_url || RELEASES_URL;
+          primaryLabel.textContent = `Download ${tag}`;
+        }
+      } catch (_err) {
+        badge.textContent = "GitHub Releases";
+        primaryBtn.href = RELEASES_URL;
+        primaryLabel.textContent = "View Releases on GitHub";
+        heroStatus.textContent = "Push a v* tag to publish installers automatically via GitHub Actions.";
+      }
+    }
+
+    loadLatestRelease();
+  </script>
+</body>
+</html>

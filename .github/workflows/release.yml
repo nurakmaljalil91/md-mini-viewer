@@ -55,7 +55,33 @@ jobs:
       - name: Package installers
         run: cargo packager --release --formats ${{ matrix.formats }}
 
+      - name: Upload packaged installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.os }}
+          path: target/release/dist/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all installers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: release-assets
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: release-assets
+        run: |
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
       - name: Upload release artifacts
         uses: softprops/action-gh-release@v2
         with:
-          files: target/release/dist/*
+          files: release-assets/*
+          generate_release_notes: true

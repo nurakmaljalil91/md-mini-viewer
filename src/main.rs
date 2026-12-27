@@ -4,6 +4,7 @@ mod logging;
 mod markdown;
 mod runtime;
 mod ui;
+mod updater;
 
 use gpui_kit::{AppContext, Bounds, TaskExt, WindowBounds, WindowOptions, px, size};
 

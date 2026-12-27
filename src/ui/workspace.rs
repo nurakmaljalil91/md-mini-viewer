@@ -24,6 +24,10 @@ use crate::runtime::TokioRuntime;
 use crate::ui::quick_switcher::{QuickSwitcherState, render_quick_switcher};
 use crate::ui::search_modal::{SearchModalState, render_search_modal};
 use crate::ui::ssh_dialog::{PendingHostKey, SshDialogState, render_ssh_dialog};
+use crate::updater::{
+    CURRENT_VERSION, RELEASES_PAGE_URL, UpdateInfo, UpdateStatus, check_for_update,
+    download_update, launch_installer,
+};
 
 actions!(
     workspace,
@@ -127,6 +131,8 @@ pub struct WorkspaceView {
     dark_mode: bool,
     save_state: SaveState,
     status_message: Option<String>,
+    update_status: UpdateStatus,
+    update_dismissed: bool,
     preview_debounce: Option<Task<()>>,
     autosave_debounce: Option<Task<()>>,
     _local_watcher: Option<notify::RecommendedWatcher>,
@@ -227,6 +233,8 @@ impl WorkspaceView {
             dark_mode,
             save_state: SaveState::Idle,
             status_message: None,
+            update_status: UpdateStatus::Idle,
+            update_dismissed: false,
             preview_debounce: None,
             autosave_debounce: None,
             _local_watcher: None,
@@ -239,7 +247,113 @@ impl WorkspaceView {
             view.open_local_vault(last, window, cx);
         }
 
+        view.check_for_updates(true, cx);
+
         view
+    }
+
+    fn check_for_updates(&mut self, silent: bool, cx: &mut Context<Self>) {
+        if matches!(
+            self.update_status,
+            UpdateStatus::Checking | UpdateStatus::Downloading { .. }
+        ) {
+            return;
+        }
+
+        if !silent {
+            self.update_status = UpdateStatus::Checking;
+            self.update_dismissed = false;
+            cx.notify();
+        }
+
+        let rt = TokioRuntime::global(cx);
+        cx.spawn(async move |this, cx| {
+            let res = rt.spawn(check_for_update()).await;
+            let _ = this.update(cx, |view, cx| {
+                match res {
+                    Ok(Ok(Some(info))) => {
+                        view.update_status = UpdateStatus::Available(info);
+                        view.update_dismissed = false;
+                    }
+                    Ok(Ok(None)) => {
+                        if !silent {
+                            view.update_status = UpdateStatus::UpToDate;
+                            view.status_message =
+                                Some(format!("md-mini-viewer v{CURRENT_VERSION} is up to date"));
+                        }
+                    }
+                    Ok(Err(err)) => {
+                        if !silent {
+                            let msg = err.to_string();
+                            view.update_status = UpdateStatus::Error(msg.clone());
+                            view.status_message = Some(format!("Update check failed: {msg}"));
+                        }
+                    }
+                    Err(err) => {
+                        if !silent {
+                            let msg = err.to_string();
+                            view.update_status = UpdateStatus::Error(msg.clone());
+                            view.status_message = Some(format!("Update check failed: {msg}"));
+                        }
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn start_download_update(&mut self, info: UpdateInfo, cx: &mut Context<Self>) {
+        if matches!(self.update_status, UpdateStatus::Downloading { .. }) {
+            return;
+        }
+        let version = info.version.clone();
+        self.update_status = UpdateStatus::Downloading {
+            version: version.clone(),
+        };
+        self.update_dismissed = false;
+        cx.notify();
+
+        let rt = TokioRuntime::global(cx);
+        cx.spawn(async move |this, cx| {
+            let res = rt.spawn(async move { download_update(&info).await }).await;
+            let _ = this.update(cx, |view, cx| {
+                match res {
+                    Ok(Ok(installer_path)) => {
+                        view.update_status = UpdateStatus::ReadyToInstall {
+                            version,
+                            installer_path,
+                        };
+                    }
+                    Ok(Err(err)) => {
+                        let msg = err.to_string();
+                        view.update_status = UpdateStatus::Error(msg.clone());
+                        view.status_message = Some(format!("Update download failed: {msg}"));
+                    }
+                    Err(err) => {
+                        let msg = err.to_string();
+                        view.update_status = UpdateStatus::Error(msg.clone());
+                        view.status_message = Some(format!("Update download failed: {msg}"));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn install_downloaded_update(&mut self, installer_path: PathBuf, cx: &mut Context<Self>) {
+        match launch_installer(&installer_path) {
+            Ok(()) => {
+                cx.quit();
+            }
+            Err(err) => {
+                let msg = err.to_string();
+                self.update_status = UpdateStatus::Error(msg.clone());
+                self.status_message = Some(format!("Failed to launch installer: {msg}"));
+                cx.notify();
+            }
+        }
     }
 
     fn open_folder_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1430,6 +1544,189 @@ impl WorkspaceView {
             .into_any_element()
     }
 
+    fn render_update_banner(&self, cx: &mut Context<Self>) -> Option<gpui_kit::AnyElement> {
+        if self.update_dismissed {
+            return None;
+        }
+        let theme = cx.theme();
+        let border = theme.border;
+        let bg = theme.secondary;
+        let fg = theme.foreground;
+
+        match &self.update_status {
+            UpdateStatus::Available(info) => {
+                let info_for_dl = info.clone();
+                let release_url = info.release_url.clone();
+                let msg = format!(
+                    "Update v{} is available (current: v{CURRENT_VERSION})",
+                    info.version
+                );
+                Some(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .px_3()
+                        .py_1()
+                        .bg(bg)
+                        .border_b_1()
+                        .border_color(border)
+                        .text_xs()
+                        .text_color(fg)
+                        .child(msg)
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    Button::new("update-download-btn")
+                                        .primary()
+                                        .xsmall()
+                                        .label("Download Update")
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.start_download_update(info_for_dl.clone(), cx);
+                                        })),
+                                )
+                                .child(
+                                    Button::new("update-notes-btn")
+                                        .ghost()
+                                        .xsmall()
+                                        .label("Release Notes")
+                                        .on_click(cx.listener(move |_, _, _, cx| {
+                                            cx.open_url(&release_url);
+                                        })),
+                                )
+                                .child(
+                                    Button::new("update-dismiss-btn")
+                                        .ghost()
+                                        .xsmall()
+                                        .label("×")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.update_dismissed = true;
+                                            cx.notify();
+                                        })),
+                                ),
+                        )
+                        .into_any_element(),
+                )
+            }
+            UpdateStatus::Downloading { version } => Some(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .px_3()
+                    .py_1()
+                    .bg(bg)
+                    .border_b_1()
+                    .border_color(border)
+                    .text_xs()
+                    .text_color(fg)
+                    .child(format!(
+                        "Downloading update v{version} and verifying checksum..."
+                    ))
+                    .into_any_element(),
+            ),
+            UpdateStatus::ReadyToInstall {
+                version,
+                installer_path,
+            } => {
+                let path = installer_path.clone();
+                Some(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .px_3()
+                        .py_1()
+                        .bg(bg)
+                        .border_b_1()
+                        .border_color(border)
+                        .text_xs()
+                        .text_color(fg)
+                        .child(format!("Update v{version} is ready to install."))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    Button::new("update-install-btn")
+                                        .primary()
+                                        .xsmall()
+                                        .label("Install & Quit")
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.install_downloaded_update(path.clone(), cx);
+                                        })),
+                                )
+                                .child(
+                                    Button::new("update-install-dismiss-btn")
+                                        .ghost()
+                                        .xsmall()
+                                        .label("Later")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.update_dismissed = true;
+                                            cx.notify();
+                                        })),
+                                ),
+                        )
+                        .into_any_element(),
+                )
+            }
+            UpdateStatus::Error(err) => Some(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .px_3()
+                    .py_1()
+                    .bg(bg)
+                    .border_b_1()
+                    .border_color(border)
+                    .text_xs()
+                    .text_color(theme.danger)
+                    .child(format!("Update error: {err}"))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                Button::new("update-retry-btn")
+                                    .ghost()
+                                    .xsmall()
+                                    .label("Retry")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.check_for_updates(false, cx);
+                                    })),
+                            )
+                            .child(
+                                Button::new("update-releases-btn")
+                                    .ghost()
+                                    .xsmall()
+                                    .label("Open Releases")
+                                    .on_click(cx.listener(|_, _, _, cx| {
+                                        cx.open_url(RELEASES_PAGE_URL);
+                                    })),
+                            )
+                            .child(
+                                Button::new("update-err-dismiss-btn")
+                                    .ghost()
+                                    .xsmall()
+                                    .label("×")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.update_dismissed = true;
+                                        cx.notify();
+                                    })),
+                            ),
+                    )
+                    .into_any_element(),
+            ),
+            UpdateStatus::Idle | UpdateStatus::Checking | UpdateStatus::UpToDate => None,
+        }
+    }
+
     fn render_status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let border = theme.border;
@@ -1507,7 +1804,46 @@ impl WorkspaceView {
                     .when(self.active_tab.is_some(), |d| {
                         d.child(format!("{} words", self.active_word_count()))
                     })
-                    .child("Ctrl+O Switcher · Ctrl+Shift+F Search · Ctrl+S Save"),
+                    .child("Ctrl+O Switcher · Ctrl+Shift+F Search · Ctrl+S Save")
+                    .child({
+                        let label = match &self.update_status {
+                            UpdateStatus::Checking => "Checking updates...".to_string(),
+                            UpdateStatus::Available(info) => format!("Update v{}", info.version),
+                            UpdateStatus::Downloading { version } => {
+                                format!("Downloading v{version}...")
+                            }
+                            UpdateStatus::ReadyToInstall { version, .. } => {
+                                format!("Install v{version}")
+                            }
+                            UpdateStatus::UpToDate => format!("v{CURRENT_VERSION} ✓"),
+                            UpdateStatus::Idle | UpdateStatus::Error(_) => {
+                                format!("v{CURRENT_VERSION}")
+                            }
+                        };
+                        let highlight = matches!(
+                            self.update_status,
+                            UpdateStatus::Available(_) | UpdateStatus::ReadyToInstall { .. }
+                        );
+                        div()
+                            .id("status-update-btn")
+                            .cursor_pointer()
+                            .px_1()
+                            .rounded_sm()
+                            .when(highlight, |d| d.text_color(theme.primary).font_semibold())
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if matches!(
+                                    this.update_status,
+                                    UpdateStatus::Available(_)
+                                        | UpdateStatus::ReadyToInstall { .. }
+                                ) {
+                                    this.update_dismissed = false;
+                                    cx.notify();
+                                } else {
+                                    this.check_for_updates(false, cx);
+                                }
+                            }))
+                            .child(label)
+                    }),
             )
     }
 }
@@ -1563,6 +1899,9 @@ impl Render for WorkspaceView {
             .bg(theme.background)
             .text_color(theme.foreground)
             .child(self.render_top_bar(cx))
+            .when_some(self.render_update_banner(cx), |root, banner| {
+                root.child(banner)
+            })
             .child(
                 div()
                     .flex()

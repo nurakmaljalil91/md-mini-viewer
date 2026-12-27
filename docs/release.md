@@ -14,10 +14,27 @@
    git tag v0.1.0
    git push origin main --tags
    ```
-4. GitHub Actions ([.github/workflows/release.yml](../.github/workflows/release.yml)) automatically builds and attaches native installers to the GitHub Release:
+4. GitHub Actions ([.github/workflows/release.yml](../.github/workflows/release.yml)) automatically builds native installers, generates `SHA256SUMS.txt`, and attaches everything to the GitHub Release:
    - **Windows**: NSIS installer (`.exe`)
    - **macOS**: Disk image (`.dmg`)
    - **Linux**: `.deb` package and `.AppImage`
+   - **Checksums**: `SHA256SUMS.txt` (used by the in-app updater to verify downloads)
+
+## In-App Auto-Updates
+
+`md-mini-viewer` checks GitHub Releases asynchronously on startup (and on demand by clicking the version badge in the bottom-right status bar). When a newer release is found:
+1. A banner offers **Download Update** and **Release Notes**.
+2. Downloading verifies the installer against `SHA256SUMS.txt` before saving it to a temporary folder.
+3. Clicking **Install & Quit** launches the OS installer and exits the app cleanly.
+
+## GitHub Pages Download Site
+
+The static landing page in `site/` is deployed automatically by [.github/workflows/pages.yml](../.github/workflows/pages.yml) whenever `site/` changes on `main`. It fetches the latest GitHub Release via the GitHub API and detects the visitor's OS automatically.
+
+To enable it once in GitHub:
+1. Open **Settings → Pages** in your repository.
+2. Under **Build and deployment → Source**, choose **GitHub Actions**.
+3. Push to `main` (or manually run the **Deploy GitHub Pages** workflow). Your site will be live at `https://nurakmaljalil91.github.io/md-mini-viewer/`.
 
 ## Local Packaging
 

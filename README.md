@@ -22,6 +22,10 @@ A fast, lightweight, cross-platform Markdown editor and viewer inspired by Obsid
 - **Async Runtime**: GPUI executor (UI) + `tokio` (SSH/network/filesystem I/O)
 - **Search**: `nucleo-matcher` (fuzzy file switcher)
 
+## Download
+
+Prebuilt installers for **Windows**, **macOS**, and **Linux** are available on the [Download Page](https://nurakmaljalil91.github.io/md-mini-viewer/) and [GitHub Releases](https://github.com/nurakmaljalil91/md-mini-viewer/releases). Built-in auto-updates check GitHub Releases and verify SHA-256 checksums automatically.
+
 ## Quick Start
 
 ### Prerequisites
