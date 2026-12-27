@@ -225,6 +225,10 @@
     </section>
   </main>
 
+  <div id="lightbox" class="lightbox" aria-hidden="true">
+    <img id="lightbox-img" src="" alt="" />
+  </div>
+
   <footer class="footer">
     <div class="container footer-inner">
       <span>md-mini-viewer · Built with Rust &amp; GPUI</span>
@@ -352,6 +356,9 @@
 
     const mainImg = document.getElementById("gallery-main-img");
     const mainCaption = document.getElementById("gallery-caption");
+    const lightbox = document.getElementById("lightbox");
+    const lightboxImg = document.getElementById("lightbox-img");
+
     document.querySelectorAll(".gallery-thumbs .thumb").forEach((btn) => {
       btn.addEventListener("click", () => {
         document.querySelectorAll(".gallery-thumbs .thumb").forEach((b) => b.classList.remove("active"));
@@ -360,6 +367,20 @@
         mainImg.alt = btn.dataset.caption;
         mainCaption.textContent = btn.dataset.caption;
       });
+    });
+
+    mainImg.addEventListener("click", () => {
+      lightboxImg.src = mainImg.src;
+      lightboxImg.alt = mainImg.alt;
+      lightbox.classList.add("open");
+    });
+
+    lightbox.addEventListener("click", () => {
+      lightbox.classList.remove("open");
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") lightbox.classList.remove("open");
     });
   </script>
 </body>
