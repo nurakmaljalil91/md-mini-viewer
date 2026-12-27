@@ -19,6 +19,7 @@
         <span>md-mini-viewer</span>
       </a>
       <nav class="nav-links">
+        <a href="#screenshots">Screenshots</a>
         <a href="#downloads">Downloads</a>
         <a href="#features">Features</a>
         <a href="#install-notes">Install Notes</a>
@@ -59,6 +60,65 @@
         <p class="hero-note" id="hero-status">
           Available for Windows, macOS, and Linux. Free &amp; open source.
         </p>
+      </div>
+    </section>
+
+    <section id="screenshots" class="section section-alt">
+      <div class="container">
+        <h2>See It in Action</h2>
+        <p class="section-lead">
+          Native Dark &amp; Light themes, live Split Markdown preview, and seamless SSH/SFTP remote vaults.
+        </p>
+
+        <div class="gallery-stage">
+          <img
+            id="gallery-main-img"
+            src="./screenshots/Screenshot%202026-12-27%20172925.png"
+            alt="Dark Mode Split View over SSH"
+          />
+          <div id="gallery-caption" class="gallery-caption">
+            Dark Mode · Split View with live Markdown preview over SSH
+          </div>
+        </div>
+
+        <div class="gallery-thumbs">
+          <button
+            type="button"
+            class="thumb active"
+            data-src="./screenshots/Screenshot%202026-12-27%20172925.png"
+            data-caption="Dark Mode · Split View with live Markdown preview over SSH"
+          >
+            <img src="./screenshots/Screenshot%202026-12-27%20172925.png" alt="Dark Mode Split View" loading="lazy" />
+            <span>Dark · Split View</span>
+          </button>
+          <button
+            type="button"
+            class="thumb"
+            data-src="./screenshots/Screenshot%202026-12-27%20172837.png"
+            data-caption="Dark Mode · Full-width Markdown preview with tables and callouts"
+          >
+            <img src="./screenshots/Screenshot%202026-12-27%20172837.png" alt="Dark Mode Preview" loading="lazy" />
+            <span>Dark · Preview</span>
+          </button>
+          <button
+            type="button"
+            class="thumb"
+            data-src="./screenshots/Screenshot%202026-12-27%20172815.png"
+            data-caption="Light Mode · Crisp Markdown reader with collapsible sidebar"
+          >
+            <img src="./screenshots/Screenshot%202026-12-27%20172815.png" alt="Light Mode Preview" loading="lazy" />
+            <span>Light · Preview</span>
+          </button>
+          <button
+            type="button"
+            class="thumb"
+            data-src="./screenshots/Screenshot%202026-12-27%20172712.png"
+            data-caption="SSH Remote Vault · Connected directly to a remote Linux host"
+          >
+            <img src="./screenshots/Screenshot%202026-12-27%20172712.png" alt="SSH Remote Vault Explorer" loading="lazy" />
+            <span>SSH Vault Explorer</span>
+          </button>
+        </div>
       </div>
     </section>
 
@@ -289,6 +349,18 @@
     }
 
     loadLatestRelease();
+
+    const mainImg = document.getElementById("gallery-main-img");
+    const mainCaption = document.getElementById("gallery-caption");
+    document.querySelectorAll(".gallery-thumbs .thumb").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".gallery-thumbs .thumb").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        mainImg.src = btn.dataset.src;
+        mainImg.alt = btn.dataset.caption;
+        mainCaption.textContent = btn.dataset.caption;
+      });
+    });
   </script>
 </body>
 </html>

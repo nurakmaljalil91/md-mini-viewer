@@ -2,6 +2,18 @@
 
 A fast, lightweight, cross-platform Markdown editor and viewer inspired by Obsidian, with built-in **SSH/SFTP** support for editing remote vaults seamlessly. Built in Rust with **GPUI** for native GPU-accelerated performance on **Windows, Linux, and macOS**.
 
+## Screenshots
+
+![Dark Mode Split View over SSH](screenshots/Screenshot%202026-12-27%20172925.png)
+
+| Dark Mode (Preview) | Light Mode (Preview) |
+| --- | --- |
+| ![Dark Mode Preview](screenshots/Screenshot%202026-12-27%20172837.png) | ![Light Mode Preview](screenshots/Screenshot%202026-12-27%20172815.png) |
+
+| SSH Remote Vault Explorer |
+| --- |
+| ![SSH Remote Vault Explorer](screenshots/Screenshot%202026-12-27%20172712.png) |
+
 ## Features
 
 - **Native Performance**: GPU-accelerated rendering via [GPUI](https://crates.io/crates/gpui) and [`gpui-component`](https://crates.io/crates/gpui-component) (DirectX on Windows, Vulkan on Linux, Metal on macOS).
