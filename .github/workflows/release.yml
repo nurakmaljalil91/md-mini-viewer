@@ -52,6 +52,14 @@ jobs:
       - name: Build release binary
         run: cargo build --release
 
+      - name: Pre-fetch AppRun with 0755 permissions (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p "$HOME/.cache/.cargo-packager/AppImage"
+          curl -fsSL -o "$HOME/.cache/.cargo-packager/AppImage/AppRun-x86_64" \
+            "https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64"
+          chmod 0755 "$HOME/.cache/.cargo-packager/AppImage/AppRun-x86_64"
+
       - name: Package installers
         run: cargo packager --config Packager.toml --release --formats ${{ matrix.formats }}
 
