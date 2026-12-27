@@ -1,6 +1,6 @@
 [package]
 name = "md-mini-viewer"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Cross-platform Obsidian-inspired Markdown editor and viewer with SSH/SFTP support"
 

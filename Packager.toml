@@ -1,6 +1,6 @@
 name = "md-mini-viewer"
 product-name = "md-mini-viewer"
-version = "0.1.0"
+version = "0.1.1"
 identifier = "dev.md-mini-viewer.app"
 description = "Cross-platform Obsidian-inspired Markdown editor and viewer with SSH/SFTP support"
 authors = ["md-mini-viewer contributors"]
