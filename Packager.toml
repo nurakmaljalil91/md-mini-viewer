@@ -5,6 +5,7 @@ identifier = "dev.md-mini-viewer.app"
 description = "Cross-platform Obsidian-inspired Markdown editor and viewer with SSH/SFTP support"
 authors = ["md-mini-viewer contributors"]
 out-dir = "target/release/dist"
+binaries-dir = "target/release"
 formats = ["nsis", "dmg", "deb", "appimage"]
 icons = [
     "assets/icons/icon.ico",
@@ -17,7 +18,7 @@ path = "md-mini-viewer"
 main = true
 
 [nsis]
-install-mode = "currentUser"
+installMode = "currentUser"
 
 [deb]
 section = "editors"
